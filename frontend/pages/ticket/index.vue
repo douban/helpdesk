@@ -40,7 +40,7 @@
       <span slot="reason" slot-scope="text"  :style="{'wordWrap':'break-word','wordBreak': 'break-all'}">
           {{text || ''}}
       </span>
-      <a slot="result" slot-scope="text, record" :href="record.execution_result_url">link</a>
+      <NuxtLink slot="result" slot-scope="text, record" :to="{name: 'ticket-id', params: {id: record.id}, query: {'show-result': '1'}, hash: '#result-ops'}">link</NuxtLink>
       <span slot="status" slot-scope="status">
         <a-tag :key="status" :color="approval_color[status]">{{status}}</a-tag>
       </span>
@@ -81,6 +81,10 @@
         <a :href="record.url">detail</a>
         <a-divider type="vertical" />
         <NuxtLink :to="{ name: 'action', params: { action: record.provider_object }, query: { backfill: record.id }}">rerun</NuxtLink>
+        <template v-if="$store.getters.isAdmin && record.execution_result_url">
+          <a-divider type="vertical" />
+          <a :href="record.execution_result_url">result link</a>
+        </template>
         </span>
     </a-table>
     <a-modal
@@ -210,8 +214,6 @@ export default {
       {
         title: 'Result',
         key: 'result',
-        dataIndex: 'execution_result_url',
-        sorter: (a, b) => cmp(a, b, 'execution_result_url'),
         scopedSlots: { customRender: 'result' }
       },
       {
