@@ -9,15 +9,20 @@ function loadComponent (filename) {
   const script = source.match(/<script>([\s\S]*?)<\/script>/)[1]
     .replace(/^import .*$/gm, '')
     .replace('export default', 'module.exports =')
-  const sandbox = { module: { exports: {} }, UTCtoLcocalTime: () => {} }
+  const sandbox = {
+    module: { exports: {} },
+    UTCtoLcocalTime: () => {},
+    ResultHostTable: {}, SubTab: {}, Hdag: {}, SubTabNoRecursive: {}
+  }
   vm.runInNewContext(script, sandbox, { filename })
   return sandbox.module.exports
 }
 
 const detail = loadComponent('pages/ticket/_id/index.vue')
 const table = loadComponent('components/ResultHostTable.vue')
+const result = loadComponent('components/HTicketResult.vue')
 
-test('result deep link opens results and scrolls after the DOM update', () => {
+test('result deep link waits for the results and DOM update before scrolling once', () => {
   let deferred
   let scrolled = false
   const context = {
@@ -28,12 +33,64 @@ test('result deep link opens results and scrolls after the DOM update', () => {
     $nextTick: callback => { deferred = callback },
     $refs: { resultOps: { $el: { scrollIntoView: () => { scrolled = true } } } }
   }
+  context.scrollToResultOps = detail.methods.scrollToResultOps.bind(context)
   detail.methods.applyResultRoute.call(context)
   assert.equal(context.resultVisible, true)
   assert.equal(detail.computed.resultButtonText.call(context), 'Hide results')
+  assert.equal(deferred, undefined)
+  detail.methods.onResultLoaded.call(context, 12)
   assert.equal(scrolled, false)
   deferred()
   assert.equal(scrolled, true)
+  deferred = undefined
+  detail.methods.onResultLoaded.call(context, 12)
+  assert.equal(deferred, undefined)
+})
+
+test('results notify the parent after rendering on both success and failure', async () => {
+  for (const fails of [false, true]) {
+    let finishRequest
+    let deferred
+    let emitted
+    const response = new Promise((resolve, reject) => {
+      finishRequest = () => fails
+        ? reject({ response: { data: { description: 'test failure' } } })
+        : resolve({ data: { result: {} } })
+    })
+    const context = {
+      ticketId: 12,
+      spinning: false,
+      $axios: { get: () => response },
+      $message: { error: () => {} },
+      handleResult: () => { context.spinning = false },
+      $nextTick: callback => { deferred = callback },
+      $emit: (...args) => { emitted = args }
+    }
+    const loading = result.methods.loadResult.call(context)
+    assert.equal(deferred, undefined)
+    finishRequest()
+    await loading
+    assert.equal(context.spinning, false)
+    assert.equal(emitted, undefined)
+    deferred()
+    assert.deepEqual(emitted, ['result-loaded', 12])
+  }
+})
+
+test('late responses and manual collapse do not trigger a pending scroll', () => {
+  let scrolled = false
+  const context = {
+    $route: { params: { id: '13' } },
+    resultScrollPending: true,
+    resultVisible: true,
+    scrollToResultOps: () => { scrolled = true }
+  }
+  detail.methods.onResultLoaded.call(context, 12)
+  assert.equal(scrolled, false)
+  detail.methods.toggleResult.call(context)
+  detail.methods.onResultLoaded.call(context, 13)
+  assert.equal(scrolled, false)
+  assert.equal(context.resultScrollPending, false)
 })
 
 test('results stay closed without the query or for tickets that cannot show results', () => {

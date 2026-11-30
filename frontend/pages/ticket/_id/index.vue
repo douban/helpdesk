@@ -140,7 +140,7 @@
           @click="toggleAutoRefresh"
         />
       </a-row>
-      <h-ticket-result :key="ticketInfo.id" ref="ticketResult" :style="{ marginTop: '16px' }" :is-visible="resultVisible" :ticket-id="ticketInfo.id" :ticket-provider="ticketInfo.provider_type"></h-ticket-result>
+      <h-ticket-result :key="ticketInfo.id" ref="ticketResult" :style="{ marginTop: '16px' }" :is-visible="resultVisible" :ticket-id="ticketInfo.id" :ticket-provider="ticketInfo.provider_type" @result-loaded="onResultLoaded"></h-ticket-result>
     </a-card>
   </a-layout>
 </template>
@@ -158,6 +158,7 @@ export default {
       param_detail_visible: false,
       params_in_modal: [],
       resultVisible: false,
+      resultScrollPending: false,
       approvalVisible: false,
       rejectModalVisible: false,
       closeModalVisible: false,
@@ -287,15 +288,36 @@ export default {
         })
     },
     applyResultRoute () {
+      this.resultScrollPending = false
       if (String(this.ticketInfo.id) !== String(this.$route.params.id)) {
         return
       }
       if (this.$route.query['show-result'] === '1' && this.showResultButton) {
+        const wasVisible = this.resultVisible
+        this.resultScrollPending = this.$route.hash === '#result-ops'
         this.resultVisible = true
+        if (wasVisible && this.$refs.ticketResult && !this.$refs.ticketResult.spinning) {
+          this.onResultLoaded(this.ticketInfo.id)
+        }
+        return
       }
       if (this.$route.hash === '#result-ops') {
-        this.$nextTick(() => this.$refs.resultOps.$el.scrollIntoView())
+        this.scrollToResultOps()
       }
+    },
+    onResultLoaded (ticketId) {
+      if (!this.resultScrollPending || !this.resultVisible || String(ticketId) !== String(this.$route.params.id)) {
+        return
+      }
+      this.resultScrollPending = false
+      this.scrollToResultOps()
+    },
+    scrollToResultOps () {
+      this.$nextTick(() => {
+        if (this.$route.hash === '#result-ops' && this.$refs.resultOps) {
+          this.$refs.resultOps.$el.scrollIntoView({ block: 'start' })
+        }
+      })
     },
     updateTicket () {
       this.$axios.get('/api/ticket/' + this.$route.params.id).then(
@@ -305,9 +327,11 @@ export default {
     },
     UTCtoLcocalTime,
     toggleResult () {
+      this.resultScrollPending = false
       this.resultVisible = !this.resultVisible
     },
     resetResult () {
+      this.resultScrollPending = false
       this.resultVisible = false
     },
     errorAsNotification (title, rawMsg) {
