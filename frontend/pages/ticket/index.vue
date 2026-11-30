@@ -2,7 +2,9 @@
   <a-layout>
     <a-form layout="inline">
       <div style="margin-top: 16px;margin-bottom: 16px">
-        <a-checkbox v-if="$store.getters.isAdmin" v-model="showAll">Show All</a-checkbox>
+        <a-form-item v-if="$store.getters.isAdmin">
+          <a-checkbox v-model="showAll">Show All</a-checkbox>
+        </a-form-item>
         <a-form-item label="Query key">
           <a-select v-model="queryKey" allow-clear placeholder="select a search key" style="width: 300px">
             <a-select-option v-for="item in queryKeyMap" :key="item.name" :value="item.value" >{{ item.name }}</a-select-option>
@@ -11,7 +13,9 @@
         <a-form-item label="Query value">
           <a-input v-model="queryValue" placeholder="input query value" style="width:300px"></a-input>
         </a-form-item>
-        <a-button type="link" icon="search" @click="handleSearch"></a-button>
+        <a-form-item>
+          <a-button type="link" icon="search" @click="handleSearch"></a-button>
+        </a-form-item>
       </div>
     </a-form>
     <a-table
@@ -78,12 +82,10 @@
           <a-divider type="vertical" />
         </span>
 
-        <a :href="record.url">detail</a>
-        <a-divider type="vertical" />
         <NuxtLink :to="{ name: 'action', params: { action: record.provider_object }, query: { backfill: record.id }}">rerun</NuxtLink>
         <template v-if="$store.getters.isAdmin && record.execution_result_url">
           <a-divider type="vertical" />
-          <a :href="record.execution_result_url">result link</a>
+          <a :href="record.execution_result_url" title="Open execution in provider">debug</a>
         </template>
         </span>
     </a-table>
