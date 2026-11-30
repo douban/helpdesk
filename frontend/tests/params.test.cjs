@@ -83,3 +83,17 @@ test('HForm initializes boolean and integer defaults without coercion', () => {
   deferred()
   assert.deepEqual(backfill, { flag: false, count: 0 })
 })
+
+test('HForm clears decorated select fields that were removed from DynamicForm data', () => {
+  let fields
+  const formData = { environment: 'prod' }
+  const context = {
+    schema: [{ name: 'environment' }, { name: 'region' }],
+    formData,
+    form: { setFieldsValue: values => { fields = values } }
+  }
+  hform.methods.handleInput.call(context, formData)
+  assert.equal(fields.environment, 'prod')
+  assert.equal(fields.region, undefined)
+  assert.equal(context.formData, formData)
+})
