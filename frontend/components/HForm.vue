@@ -276,7 +276,11 @@ export default {
       this.resultType = 'success'
     },
     handleInput (data) {
-      this.form.setFieldsValue(data)
+      const formValues = {}
+      this.schema.forEach((field) => {
+        formValues[field.name] = data[field.name]
+      })
+      this.form.setFieldsValue(formValues)
       this.formData = data
     },
     gotoTicketDetail () {

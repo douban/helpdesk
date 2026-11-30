@@ -8,7 +8,9 @@
       :columns="columns"
       :row-key="handleRowKey"
       :pagination="paginationConfig"
+      :expanded-row-keys="expandedRowKeys"
       @expand="handleRowExpand">
+      <a slot="customRender" slot-scope="text, record" href="#" @click.prevent="toggleRowExpand(record)">{{text}}</a>
       <div slot="filterDropdown" slot-scope="{ setSelectedKeys, selectedKeys, confirm, clearFilters, column }" class='custom-filter-dropdown'>
         <a-input
           v-ant-ref="c => searchInput = c"
@@ -76,7 +78,7 @@ export default {
       successCount: 0,
       failedCount: 0,
       totalCount: 0,
-      defaultExpanedrow: [1],
+      expandedRowKeys: [],
       paginationConfig: {
         pageSizeOptions: ['100', '200', '500'],
         defaultPageSize: 100,
@@ -192,7 +194,16 @@ export default {
       }
     },
 
+    toggleRowExpand (record) {
+      this.handleRowExpand(!this.expandedRowKeys.includes(this.handleRowKey(record)), record)
+    },
+
     handleRowExpand (expanded, record) {
+      const key = this.handleRowKey(record)
+      this.expandedRowKeys = this.expandedRowKeys.filter(rowKey => rowKey !== key)
+      if (expanded) {
+        this.expandedRowKeys.push(key)
+      }
       if (expanded && (record.stdout.output_load || record.stderr.output_load)) {
         const std = {
           'stdout': record.stdout.output_load,
@@ -232,7 +243,7 @@ export default {
     },
 
     handleRowKey (record) {
-      return 'tickets-result-' + record.task_id
+      return 'tickets-result-' + record.name
     }
   }
 }

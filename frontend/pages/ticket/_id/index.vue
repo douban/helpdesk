@@ -115,7 +115,7 @@
           <b>{{name}}</b>: {{value}}
         </a-row>
       </a-card>
-      <a-row :style="{ marginTop: '16px' }">
+      <a-row id="result-ops" ref="resultOps" :style="{ marginTop: '16px' }">
         <a-modal v-model="closeModalVisible" title="Close reason" ok-text="confirm" cancel-text="cancel" @ok="onClose" @cancel="hideRejectModal">
           <a-input v-model="closeReason" placeholder="Close reason" max-length=128 />
         </a-modal>
@@ -140,7 +140,7 @@
           @click="toggleAutoRefresh"
         />
       </a-row>
-      <h-ticket-result ref="ticketResult" :style="{ marginTop: '16px' }" :is-visible="resultVisible" :ticket-id="ticketInfo.id" :ticket-provider="ticketInfo.provider_type"></h-ticket-result>
+      <h-ticket-result :key="ticketInfo.id" ref="ticketResult" :style="{ marginTop: '16px' }" :is-visible="resultVisible" :ticket-id="ticketInfo.id" :ticket-provider="ticketInfo.provider_type" @result-loaded="onResultLoaded"></h-ticket-result>
     </a-card>
   </a-layout>
 </template>
@@ -157,8 +157,8 @@ export default {
       approval_color: {'approved': 'green', 'rejected': 'red', 'pending': 'orange', 'closed': 'red'},
       param_detail_visible: false,
       params_in_modal: [],
-      resultButtonText: 'Show results',
       resultVisible: false,
+      resultScrollPending: false,
       approvalVisible: false,
       rejectModalVisible: false,
       closeModalVisible: false,
@@ -209,6 +209,9 @@ export default {
     }
   },
   computed: {
+    resultButtonText () {
+      return this.resultVisible ? 'Hide results' : 'Show results'
+    },
     ticketInfo () {
       return this.table_data[0]
     },
@@ -262,20 +265,59 @@ export default {
     },
   },
   watch: {
-    '$route' () {
-      this.loadTickets()
-      this.resetResult()
+    '$route' (to, from) {
+      if (to.params.id !== from.params.id) {
+        this.resetResult()
+        this.loadTickets().then(() => this.applyResultRoute())
+      } else {
+        this.applyResultRoute()
+      }
     }
   },
   mounted () {
-    this.loadTickets()
+    this.loadTickets().then(() => this.applyResultRoute())
   },
   methods: {
     loadTickets () {
-      this.$axios.get('/api/ticket/' + this.$route.params.id).then(
+      const ticketId = this.$route.params.id
+      return this.$axios.get('/api/ticket/' + ticketId).then(
         (response) => {
-          this.table_data = response.data.tickets
+          if (this.$route.params.id === ticketId) {
+            this.table_data = response.data.tickets
+          }
         })
+    },
+    applyResultRoute () {
+      this.resultScrollPending = false
+      if (String(this.ticketInfo.id) !== String(this.$route.params.id)) {
+        return
+      }
+      if (this.$route.query['show-result'] === '1' && this.showResultButton) {
+        const wasVisible = this.resultVisible
+        this.resultScrollPending = this.$route.hash === '#result-ops'
+        this.resultVisible = true
+        if (wasVisible && this.$refs.ticketResult && !this.$refs.ticketResult.spinning) {
+          this.onResultLoaded(this.ticketInfo.id)
+        }
+        return
+      }
+      if (this.$route.hash === '#result-ops') {
+        this.scrollToResultOps()
+      }
+    },
+    onResultLoaded (ticketId) {
+      if (!this.resultScrollPending || !this.resultVisible || String(ticketId) !== String(this.$route.params.id)) {
+        return
+      }
+      this.resultScrollPending = false
+      this.scrollToResultOps()
+    },
+    scrollToResultOps () {
+      this.$nextTick(() => {
+        if (this.$route.hash === '#result-ops' && this.$refs.resultOps) {
+          this.$refs.resultOps.$el.scrollIntoView({ block: 'start' })
+        }
+      })
     },
     updateTicket () {
       this.$axios.get('/api/ticket/' + this.$route.params.id).then(
@@ -285,14 +327,11 @@ export default {
     },
     UTCtoLcocalTime,
     toggleResult () {
+      this.resultScrollPending = false
       this.resultVisible = !this.resultVisible
-      if (this.resultVisible) {
-        this.resultButtonText = 'Hide results'
-      } else {
-        this.resultButtonText = 'Show results'
-      }
     },
     resetResult () {
+      this.resultScrollPending = false
       this.resultVisible = false
     },
     errorAsNotification (title, rawMsg) {

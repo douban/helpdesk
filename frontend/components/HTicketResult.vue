@@ -65,7 +65,7 @@ export default {
       }
       this.spinning = true
       this.dataLoaded = false
-      this.$axios.get('/api/ticket/' + this.ticketId + '/result').then(
+      return this.$axios.get('/api/ticket/' + this.ticketId + '/result').then(
         (response) => {
           this.handleResult(response.data)
           if (callback) {
@@ -78,6 +78,8 @@ export default {
         if (callback) {
           callback(this.spinning, error.response.data, true)
         }
+      }).finally(() => {
+        this.$nextTick(() => this.$emit('result-loaded', this.ticketId))
       })
       // this.handleResult({'sa': {'failed': true, 'succeeded': false, 'description': 'farly long description'}})
     },
