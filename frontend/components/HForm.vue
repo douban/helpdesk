@@ -25,7 +25,7 @@
           <a-form-item
             :wrapper-col="{ span: 12, offset: 7 }"
           >
-            <a-button type="primary" :disabled="!canSubmit || visibilityError" @click="handleSubmit">Submit</a-button>
+            <a-button type="primary" :disabled="!canSubmit || !!visibilityError" @click="handleSubmit">Submit</a-button>
             <a-modal
               v-model="showSubmitOK"
               title="Submit success!"
@@ -93,12 +93,10 @@ export default {
         if (param.immutable) {
           continue
         }
-        if (!this.isFieldVisible(name, param)) {
-          continue
-        }
         const fieldDefinition = {}
         // shared property of all types
         fieldDefinition.name = name
+        fieldDefinition.visible = this.isFieldVisible(name, param)
         fieldDefinition.required = param.required || false
         fieldDefinition.extra = param.description
         fieldDefinition.default = param.default
@@ -176,6 +174,9 @@ export default {
       this.form.resetFields()
       const formData = {}
       this.schema.forEach((e) => {
+        if (e.visible === false) {
+          return
+        }
         if (e.default === undefined || e.default === null) {
           //
         } else {
@@ -295,7 +296,9 @@ export default {
         try {
           validators[name] = this.formAjv.compile(param.visible_when)
         } catch (error) {
-          this.visibilityError = 'Invalid visibility rule for ' + name
+          this.visibilityError = 'Invalid visibility rule for ' + name + ': ' + error.message
+          // eslint-disable-next-line no-console
+          console.error(this.visibilityError, { schema: param.visible_when, error })
           this.errorAsNotification('Form configuration error', this.visibilityError)
           break
         }
@@ -372,7 +375,7 @@ export default {
     },
     getSubmissionFieldNames () {
       if (this.schema) {
-        return this.schema.map((field) => field.name)
+        return this.schema.filter((field) => field.visible !== false).map((field) => field.name)
       }
       return Object.keys(this.actionDefinition.params)
     },

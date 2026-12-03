@@ -2,6 +2,7 @@
   <div>
     <component :is="getComponent(field)"
                v-for="field in schema"
+               v-show="field.visible !== false"
                :key="field.name"
                :value="formData[field.name]"
                v-bind="field"

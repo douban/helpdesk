@@ -158,11 +158,17 @@ test('HForm clears newly hidden fields and submits only visible data', async () 
     errorAsNotification: () => {}
   })
   context.prepareVisibilityValidators()
-  assert.deepEqual(Array.from(context.schema, field => field.name), ['hosts', 'hosts_tag'])
+  assert.deepEqual(
+    Array.from(context.schema, field => [field.name, field.visible]),
+    [['hosts', true], ['hosts_tag', true]]
+  )
 
   context.handleInput({ hosts: ['host-1'] })
   assert.deepEqual(JSON.parse(JSON.stringify(context.formData)), { hosts: ['host-1'] })
-  assert.deepEqual(Array.from(context.schema, field => field.name), ['hosts'])
+  assert.deepEqual(
+    Array.from(context.schema, field => [field.name, field.visible]),
+    [['hosts', true], ['hosts_tag', false]]
+  )
 
   context.handleSubmit({ preventDefault: () => {} })
   await new Promise(resolve => setImmediate(resolve))
@@ -170,13 +176,16 @@ test('HForm clears newly hidden fields and submits only visible data', async () 
 })
 
 test('HForm rejects malformed visible_when schemas before submission', () => {
+  let notification
   const context = bindMethods({
     actionDefinition: { params: { target: { visible_when: { type: 'not-a-json-schema-type' } } } },
     formAjv: new Ajv(),
     visibilityValidators: {},
     visibilityError: '',
-    errorAsNotification: () => {}
+    errorAsNotification: (title, message) => { notification = { title, message } }
   })
   context.prepareVisibilityValidators()
   assert.match(context.visibilityError, /Invalid visibility rule/)
+  assert.match(context.visibilityError, /schema is invalid/)
+  assert.deepEqual(notification, { title: 'Form configuration error', message: context.visibilityError })
 })
