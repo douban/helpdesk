@@ -48,6 +48,7 @@ class Param(BaseModel):
     required: bool = False
     immutable: bool = False
     default: Any = None
+    visible_when: Optional[Dict[str, Any]] = None
 
 
 class FormParams(BaseModel):

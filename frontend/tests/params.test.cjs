@@ -18,6 +18,15 @@ function loadComponent (name) {
 const dynamicForm = loadComponent('DynamicForm')
 const hform = loadComponent('HForm')
 
+function bindMethods (context) {
+  for (const [name, method] of Object.entries(hform.methods)) {
+    if (context[name] === undefined) {
+      context[name] = method
+    }
+  }
+  return context
+}
+
 test('DynamicForm retains false and numeric zero and removes empty fields', () => {
   const context = {
     formData: {},
@@ -29,7 +38,7 @@ test('DynamicForm retains false and numeric zero and removes empty fields', () =
     dynamicForm.methods.updateForm.call(context, key, value)
   }
   assert.deepEqual(context.formData, { flag: false, count: 0, name: 'test' })
-  for (const value of ['', null, undefined]) {
+  for (const value of ['', null, undefined, []]) {
     dynamicForm.methods.updateForm.call(context, 'name', value)
     assert.equal(Object.hasOwn(context.formData, 'name'), false)
   }
@@ -37,10 +46,11 @@ test('DynamicForm retains false and numeric zero and removes empty fields', () =
 
 test('HForm submits false and integer zero and omits empty strings', async () => {
   let submitted
-  const context = {
+  const context = bindMethods({
     canSubmit: true,
     form: { validateFields: callback => callback(null, {}) },
     formData: { flag: false, count: 0, typedZero: '0', blank: '', unset: undefined, cleared: null },
+    schema: [{ name: 'flag' }, { name: 'count' }, { name: 'typedZero' }, { name: 'blank' }],
     actionName: 'test',
     actionDefinition: {
       provider_type: 'airflow',
@@ -60,7 +70,7 @@ test('HForm submits false and integer zero and omits empty strings', async () =>
     },
     handleSubmitResult: () => {},
     errorAsNotification: error => { throw new Error(error) }
-  }
+  })
   hform.methods.handleSubmit.call(context, { preventDefault: () => {} })
   await new Promise(resolve => setImmediate(resolve))
   assert.deepEqual(submitted, { flag: false, count: 0, typedZero: 0 })
@@ -70,7 +80,7 @@ test('HForm submits false and integer zero and omits empty strings', async () =>
 test('HForm initializes boolean and integer defaults without coercion', () => {
   let backfill
   let deferred
-  const context = {
+  const context = bindMethods({
     form: { resetFields: () => {} },
     schema: [
       { name: 'flag', default: false }, { name: 'count', default: 0 },
@@ -78,7 +88,7 @@ test('HForm initializes boolean and integer defaults without coercion', () => {
     ],
     $nextTick: callback => { deferred = callback },
     handleInput: data => { backfill = JSON.parse(JSON.stringify(data)) }
-  }
+  })
   hform.methods.resetForm.call(context)
   deferred()
   assert.deepEqual(backfill, { flag: false, count: 0 })
@@ -87,13 +97,86 @@ test('HForm initializes boolean and integer defaults without coercion', () => {
 test('HForm clears decorated select fields that were removed from DynamicForm data', () => {
   let fields
   const formData = { environment: 'prod' }
-  const context = {
+  const context = bindMethods({
     schema: [{ name: 'environment' }, { name: 'region' }],
     formData,
     form: { setFieldsValue: values => { fields = values } }
-  }
+  })
   hform.methods.handleInput.call(context, formData)
   assert.equal(fields.environment, 'prod')
   assert.equal(fields.region, undefined)
-  assert.equal(context.formData, formData)
+  assert.deepEqual(JSON.parse(JSON.stringify(context.formData)), formData)
+})
+
+test('HForm clears newly hidden fields and submits only visible data', async () => {
+  let submitted
+  const params = {
+    hosts: {
+      type: 'array',
+      visible_when: {
+        not: {
+          type: 'object',
+          properties: { hosts_tag: { not: { const: null } } },
+          required: ['hosts_tag']
+        }
+      }
+    },
+    hosts_tag: {
+      type: 'string',
+      visible_when: {
+        not: {
+          type: 'object',
+          properties: { hosts: { not: { const: null } } },
+          required: ['hosts']
+        }
+      }
+    }
+  }
+  const context = bindMethods({
+    actionDefinition: {
+      provider_type: 'airflow', params,
+      params_json_schema: {
+        type: 'object', oneOf: [{ required: ['hosts'] }, { required: ['hosts_tag'] }]
+      }
+    },
+    formAjv: new Ajv(),
+    visibilityValidators: {},
+    visibilityError: '',
+    formData: {},
+    form: {
+      setFieldsValue: () => {},
+      validateFields: callback => callback(null, {})
+    },
+    get schema () { return hform.computed.schema.call(this) },
+    canSubmit: true,
+    actionName: 'test',
+    $axios: options => {
+      submitted = JSON.parse(options.data)
+      return Promise.resolve({})
+    },
+    handleSubmitResult: () => {},
+    errorAsNotification: () => {}
+  })
+  context.prepareVisibilityValidators()
+  assert.deepEqual(Array.from(context.schema, field => field.name), ['hosts', 'hosts_tag'])
+
+  context.handleInput({ hosts: ['host-1'] })
+  assert.deepEqual(JSON.parse(JSON.stringify(context.formData)), { hosts: ['host-1'] })
+  assert.deepEqual(Array.from(context.schema, field => field.name), ['hosts'])
+
+  context.handleSubmit({ preventDefault: () => {} })
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual(submitted, { hosts: ['host-1'] })
+})
+
+test('HForm rejects malformed visible_when schemas before submission', () => {
+  const context = bindMethods({
+    actionDefinition: { params: { target: { visible_when: { type: 'not-a-json-schema-type' } } } },
+    formAjv: new Ajv(),
+    visibilityValidators: {},
+    visibilityError: '',
+    errorAsNotification: () => {}
+  })
+  context.prepareVisibilityValidators()
+  assert.match(context.visibilityError, /Invalid visibility rule/)
 })
