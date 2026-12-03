@@ -118,6 +118,7 @@ class AirflowProvider(BaseProvider):
             )
 
             immutable = False
+            visible_when = None
             ftype = field_schema["type"]
 
             airflow_param_type = (
@@ -139,6 +140,7 @@ class AirflowProvider(BaseProvider):
                 extra_info = json.loads(extra_json_info.groups()[0])
                 logger.debug("extra info %s", extra_info)
                 immutable = extra_info.get("immutable", False)
+                visible_when = extra_info.get("visible_when")
                 json_schema["properties"][param_name] = {"type": airflow_param_type}
                 json_schema["properties"][param_name].update(
                     extra_info.get("json_schema", {})
@@ -177,6 +179,7 @@ class AirflowProvider(BaseProvider):
                 enum=choices,
                 immutable=immutable,
                 default=schema_def.get("value"),
+                visible_when=visible_when,
             )
         return params_schema, json_schema, extra_attrs
 

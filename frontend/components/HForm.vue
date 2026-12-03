@@ -25,7 +25,7 @@
           <a-form-item
             :wrapper-col="{ span: 12, offset: 7 }"
           >
-            <a-button type="primary" :disabled="!canSubmit" @click="handleSubmit">Submit</a-button>
+            <a-button type="primary" :disabled="!canSubmit || !!visibilityError" @click="handleSubmit">Submit</a-button>
             <a-modal
               v-model="showSubmitOK"
               title="Submit success!"
@@ -67,7 +67,9 @@ export default {
       spinning: false,
       delayTime: 500,
       showSubmitOK: false,
-      formAjv: new Ajv()
+      formAjv: new Ajv(),
+      visibilityValidators: {},
+      visibilityError: ''
     }
   },
   computed: {
@@ -94,6 +96,7 @@ export default {
         const fieldDefinition = {}
         // shared property of all types
         fieldDefinition.name = name
+        fieldDefinition.visible = this.isFieldVisible(name, param)
         fieldDefinition.required = param.required || false
         fieldDefinition.extra = param.description
         fieldDefinition.default = param.default
@@ -130,7 +133,7 @@ export default {
       this.spinning = true
       this.resetForm()
       this.$axios.get('/api/action/' + this.actionName).then((response) => {
-          this.formDefinitionHandler(response)
+        this.formDefinitionHandler(response)
           this.handleBackfill(this.$route.query.backfill)
         }
       )
@@ -145,7 +148,7 @@ export default {
               const isTheSameAction = this.$route.path.endsWith(response.data.tickets[0].provider_object)
               const ticket = response.data.tickets[0]
               if (isTheSameAction) {
-                this.handleInput(ticket.params)
+                this.handleBackfillInput(ticket.params)
               } else {
                 this.errorAsNotification(
                   notificationTitle,
@@ -171,6 +174,9 @@ export default {
       this.form.resetFields()
       const formData = {}
       this.schema.forEach((e) => {
+        if (e.visible === false) {
+          return
+        }
         if (e.default === undefined || e.default === null) {
           //
         } else {
@@ -183,11 +189,15 @@ export default {
     },
     formDefinitionHandler (response) {
       this.actionDefinition = response.data
+      this.prepareVisibilityValidators()
       this.resetForm()
       this.spinning = false
     },
     handleSubmit (e) {
       e.preventDefault()
+      if (this.visibilityError) {
+        return
+      }
       this.canSubmit = false
       this.form.validateFields((err, values) => {
         if (!err && values) {
@@ -196,8 +206,9 @@ export default {
 
           const jsonFormData = {}
 
-          for (const [name, data] of Object.entries(this.formData)) {
-            if (data === undefined || data === null || data === '') {
+          for (const name of this.getSubmissionFieldNames()) {
+            const data = this.formData[name]
+            if (this.isEmptyValue(data)) {
               continue
             }
 
@@ -275,13 +286,98 @@ export default {
       this.submitResult = ''
       this.resultType = 'success'
     },
-    handleInput (data) {
+    prepareVisibilityValidators () {
+      const validators = {}
+      this.visibilityError = ''
+      for (const [name, param] of Object.entries(this.actionDefinition.params || {})) {
+        if (!param.visible_when) {
+          continue
+        }
+        try {
+          validators[name] = this.formAjv.compile(param.visible_when)
+        } catch (error) {
+          this.visibilityError = 'Invalid visibility rule for ' + name + ': ' + error.message
+          // eslint-disable-next-line no-console
+          console.error(this.visibilityError, { schema: param.visible_when, error })
+          this.errorAsNotification('Form configuration error', this.visibilityError)
+          break
+        }
+      }
+      this.visibilityValidators = validators
+    },
+    isFieldVisible (name, param, data = this.formData) {
+      if (!param.visible_when) {
+        return true
+      }
+      const validator = this.visibilityValidators[name]
+      return validator ? validator(data) : false
+    },
+    isEmptyValue (value) {
+      return value === undefined || value === null || value === '' ||
+        (Array.isArray(value) && value.length === 0)
+    },
+    normalizeFormData (data, clearHidden) {
+      const normalized = {}
+      for (const [name, value] of Object.entries(data || {})) {
+        if (!this.isEmptyValue(value)) {
+          normalized[name] = value
+        }
+      }
+      if (!clearHidden || !this.actionDefinition || !this.actionDefinition.params) {
+        return normalized
+      }
+
+      let changed = true
+      while (changed) {
+        changed = false
+        for (const [name, param] of Object.entries(this.actionDefinition.params)) {
+          if (Object.prototype.hasOwnProperty.call(normalized, name) && !this.isFieldVisible(name, param, normalized)) {
+            delete normalized[name]
+            changed = true
+          }
+        }
+      }
+      return normalized
+    },
+    syncFormFields () {
       const formValues = {}
-      this.schema.forEach((field) => {
-        formValues[field.name] = data[field.name]
-      })
+      const params = this.actionDefinition && this.actionDefinition.params
+      if (params) {
+        for (const [name, param] of Object.entries(params)) {
+          if (!param.immutable) {
+            formValues[name] = this.formData[name]
+          }
+        }
+      } else {
+        this.schema.forEach((field) => {
+          formValues[field.name] = this.formData[field.name]
+        })
+      }
       this.form.setFieldsValue(formValues)
-      this.formData = data
+    },
+    handleInput (data) {
+      this.formData = this.normalizeFormData(data, true)
+      this.syncFormFields()
+    },
+    handleBackfillInput (data) {
+      this.formData = this.normalizeFormData(data, false)
+      this.syncFormFields()
+      const hiddenValues = Object.keys(this.formData).filter((name) => {
+        const param = this.actionDefinition.params[name]
+        return param && !param.immutable && !this.isFieldVisible(name, param)
+      })
+      if (hiddenValues.length) {
+        this.errorAsNotification(
+          'Backfill parameters need review',
+          'Some historical values are hidden by the current form: ' + hiddenValues.join(', ')
+        )
+      }
+    },
+    getSubmissionFieldNames () {
+      if (this.schema) {
+        return this.schema.filter((field) => field.visible !== false).map((field) => field.name)
+      }
+      return Object.keys(this.actionDefinition.params)
     },
     gotoTicketDetail () {
       this.$router.push({ name: 'ticket-id', params: { id: this.submitResponse.ticket.id }})

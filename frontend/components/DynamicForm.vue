@@ -1,8 +1,9 @@
 <template>
   <div>
     <component :is="getComponent(field)"
-               v-for="(field, index) in schema"
-               :key="index"
+               v-for="field in schema"
+               v-show="field.visible !== false"
+               :key="field.name"
                :value="formData[field.name]"
                v-bind="field"
                @input="updateForm(field.name, $event)">
@@ -25,7 +26,7 @@ export default {
   },
   methods: {
     updateForm (fieldName, v) {
-      if (v === undefined || v === null || v === '') {
+      if (v === undefined || v === null || v === '' || (Array.isArray(v) && v.length === 0)) {
         // empty value, remove it
         this.$delete(this.formData, fieldName)
       } else {

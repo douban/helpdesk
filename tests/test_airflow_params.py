@@ -81,6 +81,28 @@ class AirflowSchemaTest(unittest.TestCase):
         self.assertEqual(schema["oneOf"], metadata["schema"]["oneOf"])
         self.assertEqual(extra["pretty_task_log_formatter"], {"task": "formatter"})
 
+    def test_visible_when_is_restored_from_helpdesk_metadata(self):
+        visible_when = {
+            "$schema": "http://json-schema.org/draft-07/schema#",
+            "type": "object",
+            "properties": {"environment": {"const": "prod"}},
+            "required": ["environment"],
+        }
+        params, _, _ = convert({
+            "environment": {"value": None, "schema": {"type": ["null", "string"]}},
+            "region": {
+                "value": None,
+                "schema": {
+                    "type": ["null", "string"],
+                    "description_md": "Region\n```helpdesk\n" + json.dumps({
+                        "visible_when": visible_when,
+                    }) + "\n```",
+                },
+            },
+        })
+        self.assertEqual(params["region"].visible_when, visible_when)
+        self.assertIsNone(params["environment"].visible_when)
+
 
 class TicketCaptured(Exception):
     pass
