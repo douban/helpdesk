@@ -328,10 +328,14 @@ async def get_ticket(ticket_id: int, current_user: User = Depends(get_current_us
 
 
 @router.get("/ticket/{ticket_id}/result")
-async def ticket_result(ticket_id: int, _: User = Depends(get_current_user)):
+async def ticket_result(
+    ticket_id: int, current_user: User = Depends(get_current_user)
+):
     ticket = await Ticket.get(ticket_id)
     if not ticket:
         raise HTTPException(status_code=404, detail="ticket not found")
+    if not await ticket.can_view(current_user):
+        raise HTTPException(status_code=403, detail="Permission denied")
 
     execution, msg = ticket.get_result()
     if not execution:
@@ -356,11 +360,15 @@ async def ticket_result(ticket_id: int, _: User = Depends(get_current_user)):
 
 @router.get("/ticket/{ticket_id}/result_log")
 async def ticket_result_log(
-    ticket_id: int, exec_output_id: str, _: User = Depends(get_current_user)
+    ticket_id: int,
+    exec_output_id: str,
+    current_user: User = Depends(get_current_user),
 ):
     ticket = await Ticket.get(ticket_id)
     if not ticket:
         raise HTTPException(status_code=404, detail="ticket not found")
+    if not await ticket.can_view(current_user):
+        raise HTTPException(status_code=403, detail="Permission denied")
 
     ticket_log = ticket.get_result_log(exec_output_id)
 
