@@ -152,7 +152,7 @@ def yaml_validator(s):
         yaml.safe_load(s)
         return True
     except yaml.YAMLError as e:
-        logger.info("failed validate yaml: %s: %s", s, str(e))
+        logger.info("failed to validate yaml: %s: %s", s, str(e))
 
 
 def json_validator(s):
@@ -162,7 +162,7 @@ def json_validator(s):
         json.loads(s)
         return True
     except ValueError as e:
-        logger.info("failed validate yaml: %s: %s", s, str(e))
+        logger.info("failed to validate json: %s: %s", s, str(e))
 
 
 def check_parameter(params, name, type_, validator=None, optional=False, default=None):
