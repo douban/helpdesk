@@ -47,7 +47,7 @@ class Validator:
         :return tuple (is_token -> bool, id_token or None)
         The BearerAuthMiddleware would use this to decide if we should validate the token in the next provider.
         If is_token == True, but id_token is None, that means the token is some kind of valid
-        but not accepted by the current provider, so the middleware will try anther one.
+        but not accepted by the current provider, so the middleware will try another one.
         If is_token != True, that means the token is expired, not valid or something occurs during decoding.
         The middleware would give up trying other providers
         """
